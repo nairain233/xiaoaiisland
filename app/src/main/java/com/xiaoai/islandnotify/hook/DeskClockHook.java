@@ -55,7 +55,7 @@ public class DeskClockHook {
                     protected void afterHookedMethod(MethodHookParam param) {
                         Context ctx = (Application) param.thisObject;
                         registerScheduleReceiver(ctx, classLoader);
-                        XposedBridge.log(TAG + ": 叫醒闹钟接收器已注册");
+                        XposedBridge.logImportant(TAG + ": 叫醒闹钟接收器已注册");
                     }
                 });
     }
@@ -175,7 +175,7 @@ public class DeskClockHook {
                             }
                         }
                     } catch (org.json.JSONException e) {
-                        XposedBridge.log(TAG + ": morning_rules_json 解析失败 → " + e);
+                        XposedBridge.logError(TAG + ": morning_rules_json 解析失败 → " + e);
                     }
                 }
             }
@@ -206,13 +206,13 @@ public class DeskClockHook {
                             }
                         }
                     } catch (org.json.JSONException e) {
-                        XposedBridge.log(TAG + ": afternoon_rules_json 解析失败 → " + e);
+                        XposedBridge.logError(TAG + ": afternoon_rules_json 解析失败 → " + e);
                     }
                 }
             }
 
         } catch (Throwable e) {
-            XposedBridge.log(TAG + ": handleSchedule 课程解析失败 → " + e);
+            XposedBridge.logError(TAG + ": handleSchedule 课程解析失败 → " + e);
         }
 
         storeAlarmIds(ctx, createdIds);
@@ -260,7 +260,7 @@ public class DeskClockHook {
             // 调用 AlarmHelper.addAlarm(Context, Alarm)
             Method addMethod = resolveAddAlarmMethod(cl, alarmCls);
             if (addMethod == null) {
-                XposedBridge.log(TAG + ": 未找到 AlarmHelper.addAlarm，无法创建闹钟");
+                XposedBridge.logError(TAG + ": 未找到 AlarmHelper.addAlarm，无法创建闹钟");
                 return -1;
             }
             addMethod.setAccessible(true);
@@ -274,7 +274,7 @@ public class DeskClockHook {
             return id;
 
         } catch (Throwable e) {
-            XposedBridge.log(TAG + ": createAlarm 失败 → " + e);
+            XposedBridge.logError(TAG + ": createAlarm 失败 → " + e);
             return -1;
         }
     }
@@ -334,7 +334,7 @@ public class DeskClockHook {
             XposedBridge.log(TAG + ": CP columns=[" + dbgCols + "] found _id=" + maxId);
             return maxId;
         } catch (Throwable e) {
-            XposedBridge.log(TAG + ": findAlarmIdByTime 失败 → " + e);
+            XposedBridge.logError(TAG + ": findAlarmIdByTime 失败 → " + e);
             return -1;
         }
     }
@@ -383,7 +383,7 @@ public class DeskClockHook {
                 XposedBridge.log(TAG + ": 通过标签删除 " + toDelete.size() + " 个旧闹钟");
             return toDelete.size();
         } catch (Throwable e) {
-            XposedBridge.log(TAG + ": deleteAlarmsByLabel 失败 → " + e);
+            XposedBridge.logError(TAG + ": deleteAlarmsByLabel 失败 → " + e);
             return 0;
         }
     }
@@ -412,7 +412,7 @@ public class DeskClockHook {
             // 再尝试 WHERE 子句
             ctx.getContentResolver().delete(base, "_id = ?", new String[]{String.valueOf(id)});
         } catch (Throwable e2) {
-            XposedBridge.log(TAG + ": ContentProvider 删除失败 id=" + id + " → " + e2.getMessage());
+            XposedBridge.logError(TAG + ": ContentProvider 删除失败 id=" + id + " → " + e2.getMessage());
         }
     }
 

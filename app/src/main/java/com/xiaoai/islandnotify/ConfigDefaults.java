@@ -12,6 +12,7 @@ public final class ConfigDefaults {
     public static final int TIMEOUT_VALUE = 60;
     public static final String TIMEOUT_UNIT = "m";
     public static final boolean SWITCH_DISABLED = false;
+    public static final String KEY_VERBOSE_LOGGING = "verbose_logging";
     public static final boolean REPOST_ENABLED = false;
     public static final int ISLAND_BUTTON_MODE = 0;
     public static final int WAKEUP_MORNING_LAST_SEC = 4;
@@ -86,6 +87,7 @@ public final class ConfigDefaults {
         if (key == null) return fallback;
         if (key.startsWith("stage_enabled_")) return true;
         return switch (key) {
+            case KEY_VERBOSE_LOGGING -> SWITCH_DISABLED;
             case "repost_enabled" -> REPOST_ENABLED;
             case "out_effect_enabled", "out_effect_expand_enabled" -> true;
             // legacy keys (兼容旧版本)
@@ -167,6 +169,7 @@ public final class ConfigDefaults {
                 || "migration_config_v2_done".equals(key)
                 || "notif_dismiss_trigger".equals(key)) return true;
         return "mute_enabled".equals(key)
+                || KEY_VERBOSE_LOGGING.equals(key)
                 || "mute_mins_before".equals(key)
                 || "unmute_enabled".equals(key)
                 || "unmute_mins_after".equals(key)

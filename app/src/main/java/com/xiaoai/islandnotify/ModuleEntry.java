@@ -27,7 +27,7 @@ public class ModuleEntry extends XposedModule {
     public void onModuleLoaded(@NonNull ModuleLoadedParam param) {
         processName = param.getProcessName();
         XposedBridge.init(this);
-        XposedBridge.log(TAG + ": onModuleLoaded process=" + processName);
+        XposedBridge.logImportant(TAG + ": onModuleLoaded process=" + processName);
     }
 
     @Override
@@ -45,35 +45,35 @@ public class ModuleEntry extends XposedModule {
         try {
             mainHook.handleLoadPackage(packageName, resolvedProcessName, classLoader);
         } catch (Throwable t) {
-            XposedBridge.log(TAG + ": MainHook failed -> " + t.getMessage());
+            XposedBridge.logError(TAG + ": MainHook failed -> " + t.getMessage());
             XposedBridge.log(t);
         }
 
         try {
             deskClockHook.handleLoadPackage(packageName, classLoader);
         } catch (Throwable t) {
-            XposedBridge.log(TAG + ": DeskClockHook failed -> " + t.getMessage());
+            XposedBridge.logError(TAG + ": DeskClockHook failed -> " + t.getMessage());
             XposedBridge.log(t);
         }
 
         try {
             systemUiHook.handleLoadPackage(packageName, classLoader);
         } catch (Throwable t) {
-            XposedBridge.log(TAG + ": SystemUiHook failed -> " + t.getMessage());
+            XposedBridge.logError(TAG + ": SystemUiHook failed -> " + t.getMessage());
             XposedBridge.log(t);
         }
 
         try {
             wakeupHook.handleLoadPackage(packageName, resolvedProcessName, classLoader);
         } catch (Throwable t) {
-            XposedBridge.log(TAG + ": WakeupHook failed -> " + t.getMessage());
+            XposedBridge.logError(TAG + ": WakeupHook failed -> " + t.getMessage());
             XposedBridge.log(t);
         }
 
         try {
             shiguangHook.handleLoadPackage(packageName, resolvedProcessName, classLoader);
         } catch (Throwable t) {
-            XposedBridge.log(TAG + ": ShiguangHook failed -> " + t.getMessage());
+            XposedBridge.logError(TAG + ": ShiguangHook failed -> " + t.getMessage());
             XposedBridge.log(t);
         }
     }

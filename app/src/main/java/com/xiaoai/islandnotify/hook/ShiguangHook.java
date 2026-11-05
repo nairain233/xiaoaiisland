@@ -66,7 +66,7 @@ public class ShiguangHook {
         if (System.getProperty(HOOKED_KEY) != null) return;
         System.setProperty(HOOKED_KEY, "1");
         hookApplicationOnCreate(classLoader);
-        XposedBridge.log(TAG + ": 已注入目标进程 → " + TARGET_PACKAGE);
+        XposedBridge.logImportant(TAG + ": 已注入目标进程 → " + TARGET_PACKAGE);
     }
 
     private void hookApplicationOnCreate(ClassLoader classLoader) {
@@ -176,7 +176,7 @@ public class ShiguangHook {
             XposedBridge.log(TAG + ": 已推送拾光课程镜像 -> voiceassist reason=" + reason
                     + " hash=" + hash + " service=" + started);
         } catch (Throwable t) {
-            XposedBridge.log(TAG + ": syncAndPush 失败 -> " + t.getMessage());
+            XposedBridge.logError(TAG + ": syncAndPush 失败 -> " + t.getMessage());
         }
     }
 
@@ -189,7 +189,7 @@ public class ShiguangHook {
             svc.putExtra("hash", hash);
             return ctx.startService(svc) != null;
         } catch (Throwable t) {
-            XposedBridge.log(TAG + ": startService 拉起 voiceassist 失败 -> " + t.getMessage());
+            XposedBridge.logError(TAG + ": startService 拉起 voiceassist 失败 -> " + t.getMessage());
             return false;
         }
     }
@@ -449,7 +449,7 @@ public class ShiguangHook {
         Map<Integer, String[]> slots = new HashMap<>();
         queryTimeSlots(db, COL_COURSE_TABLE_ID, courseTableId, slots);
         if (slots.isEmpty()) {
-            XposedBridge.log(TAG + ": 未读到任何节次时间(legacy) table=" + courseTableId);
+            XposedBridge.logError(TAG + ": 未读到任何节次时间(legacy) table=" + courseTableId);
         }
         return new TimeSlotResolution(slots, null);
     }
@@ -468,7 +468,7 @@ public class ShiguangHook {
             queryTimeSlots(db, COL_TIME_TABLE_ID, courseTableId, slots);
         }
         if (slots.isEmpty()) {
-            XposedBridge.log(TAG + ": 未读到任何节次时间(v6) table=" + courseTableId);
+            XposedBridge.logError(TAG + ": 未读到任何节次时间(v6) table=" + courseTableId);
         }
         return new TimeSlotResolution(slots, null);
     }
@@ -533,14 +533,14 @@ public class ShiguangHook {
             c = db.rawQuery("SELECT baseTimeTableId FROM time_table_combos WHERE id = ? LIMIT 1",
                     new String[]{comboId});
         } catch (Throwable t) {
-            XposedBridge.log(TAG + ": 读取 time_table_combos 失败 -> " + t.getMessage());
+            XposedBridge.logError(TAG + ": 读取 time_table_combos 失败 -> " + t.getMessage());
             return "";
         }
         try (c) {
             try {
                 if (c.moveToFirst()) return safeStr(c.getString(0));
             } catch (Throwable t) {
-                XposedBridge.log(TAG + ": 读取 time_table_combos 失败 -> " + t.getMessage());
+                XposedBridge.logError(TAG + ": 读取 time_table_combos 失败 -> " + t.getMessage());
             }
         }
         return "";
@@ -555,7 +555,7 @@ public class ShiguangHook {
                     "SELECT startDate, endDate, targetTimeTableId FROM time_table_combo_rules WHERE comboId = ?",
                     new String[]{comboId});
         } catch (Throwable t) {
-            XposedBridge.log(TAG + ": 读取 time_table_combo_rules 失败 -> " + t.getMessage());
+            XposedBridge.logError(TAG + ": 读取 time_table_combo_rules 失败 -> " + t.getMessage());
             return out;
         }
         try (c) {
@@ -564,7 +564,7 @@ public class ShiguangHook {
                     out.add(new ComboRule(safeStr(c.getString(0)), safeStr(c.getString(1)), safeStr(c.getString(2))));
                 }
             } catch (Throwable t) {
-                XposedBridge.log(TAG + ": 读取 time_table_combo_rules 失败 -> " + t.getMessage());
+                XposedBridge.logError(TAG + ": 读取 time_table_combo_rules 失败 -> " + t.getMessage());
             }
         }
         return out;
@@ -579,7 +579,7 @@ public class ShiguangHook {
                             + " = ? ORDER BY number ASC",
                     new String[]{timeTableId});
         } catch (Throwable t) {
-            XposedBridge.log(TAG + ": 读取 time_slots 失败 column=" + column
+            XposedBridge.logError(TAG + ": 读取 time_slots 失败 column=" + column
                     + " id=" + timeTableId + " -> " + t.getMessage());
             return;
         }
@@ -589,7 +589,7 @@ public class ShiguangHook {
                     out.put(c.getInt(0), new String[]{safeStr(c.getString(1)), safeStr(c.getString(2))});
                 }
             } catch (Throwable t) {
-                XposedBridge.log(TAG + ": 读取 time_slots 失败 column=" + column
+                XposedBridge.logError(TAG + ": 读取 time_slots 失败 column=" + column
                         + " id=" + timeTableId + " -> " + t.getMessage());
             }
         }
@@ -600,7 +600,7 @@ public class ShiguangHook {
         try {
             return db.getVersion();
         } catch (Throwable t) {
-            XposedBridge.log(TAG + ": 读取数据库版本失败，按 legacy 处理 -> " + t.getMessage());
+            XposedBridge.logError(TAG + ": 读取数据库版本失败，按 legacy 处理 -> " + t.getMessage());
             return 0;
         }
     }

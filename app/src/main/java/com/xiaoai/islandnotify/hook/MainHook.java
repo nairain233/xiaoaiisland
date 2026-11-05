@@ -338,7 +338,7 @@ public class MainHook {
         // 用 System.setProperty 而非 static 字段，确保跨 ClassLoader 生效
         if (System.getProperty(HOOKED_KEY) != null) return;
         System.setProperty(HOOKED_KEY, "1");
-        XposedBridge.log(TAG + ": 已注入目标进程 → " + TARGET_PACKAGE);
+        XposedBridge.logImportant(TAG + ": 已注入目标进程 → " + TARGET_PACKAGE);
         hookApplicationOnCreate(classLoader);
         hookUploadStateService(classLoader);
         hookNotifyMethods(classLoader);
@@ -488,7 +488,7 @@ public class MainHook {
                     }
                 };
                 ContextCompat.registerReceiver(appCtx, receiver, filter, ContextCompat.RECEIVER_EXPORTED);
-                XposedBridge.log(TAG + ": [Application] 广播接收器已注册");
+                XposedBridge.logImportant(TAG + ": [Application] 广播接收器已注册");
                 // 动态定位小米内部 SettingsUtil（change 方法），用于静音/勿扰模式切换，结果按版本号缓存
                 MiuiSettingsInvoker.init(appCtx, appCtx.getClassLoader());
                 bootstrapRemotePrefsUnified(appCtx);
@@ -519,7 +519,7 @@ public class MainHook {
                 } catch (Throwable ignored) {}
                 // 跨日自动重调：每天 00:01 重新调度当日闹钟，链式保证次日不丢失
                 scheduleMidnightReschedule(appCtx);
-                XposedBridge.log(TAG + ": 偷好同步接收器已注册，课前提醒已开启");
+                XposedBridge.logImportant(TAG + ": 偷好同步接收器已注册，课前提醒已开启");
             }
         });
     }
@@ -683,7 +683,7 @@ public class MainHook {
             mNotifAutomationById.remove(notifId);
             return 1;
         } catch (Throwable t) {
-            XposedBridge.log(TAG + ": cancelTargetIslandNotification 失败 -> " + t.getMessage());
+            XposedBridge.logError(TAG + ": cancelTargetIslandNotification 失败 -> " + t.getMessage());
             return 0;
         }
     }
@@ -706,7 +706,7 @@ public class MainHook {
             }
             XposedBridge.log(TAG + ": [逃课] 已取消该课自动化闹钟 alarmId=" + alarmId);
         } catch (Throwable t) {
-            XposedBridge.log(TAG + ": cancelCourseAutomationAlarms 失败 -> " + t.getMessage());
+            XposedBridge.logError(TAG + ": cancelCourseAutomationAlarms 失败 -> " + t.getMessage());
         }
     }
 
@@ -767,9 +767,9 @@ public class MainHook {
                 }
             });
             mUploadStateServiceHooked = true;
-            XposedBridge.log(TAG + ": hookUploadStateService 已注入");
+            XposedBridge.logImportant(TAG + ": hookUploadStateService 已注入");
         } catch (Throwable t) {
-            XposedBridge.log(TAG + ": hookUploadStateService 失败: " + t.getMessage());
+            XposedBridge.logError(TAG + ": hookUploadStateService 失败: " + t.getMessage());
         }
     }
 
@@ -786,7 +786,7 @@ public class MainHook {
             TimeTableHelperInvoker.triggerUpdate(context, from, false);
         }
         mLastCourseDataHash = 0;
-        
+
         // 立即执行一次（使用现有数据，即刻反馈）
         scheduleTodayCourseReminders(context, null, false);
         scheduleTodayMuteAlarms(context, false);
@@ -844,7 +844,7 @@ public class MainHook {
             safeReschedule(context, "island_reschedule_daily", true);
             return true;
         } catch (Throwable t) {
-            XposedBridge.log(TAG + ": 漏触发补偿检查失败 -> " + t.getMessage());
+            XposedBridge.logError(TAG + ": 漏触发补偿检查失败 -> " + t.getMessage());
             return false;
         }
     }
@@ -1001,7 +1001,7 @@ public class MainHook {
 
             cancelStaleNotifications(ctx, validAlarmIds);
         } catch (Throwable e) {
-            XposedBridge.log(TAG + ": scheduleTodayCourseReminders 失败 -> " + e.getMessage());
+            XposedBridge.logError(TAG + ": scheduleTodayCourseReminders 失败 -> " + e.getMessage());
         }
     }
 
@@ -1036,7 +1036,7 @@ public class MainHook {
                 XposedBridge.log(TAG + ": 已取消 " + idsToCancel.size() + " 个课前提醒闹钟");
             }
         } catch (Exception e) {
-            XposedBridge.log(TAG + ": cancelAllScheduledAlarms 失败 → " + e.getMessage());
+            XposedBridge.logError(TAG + ": cancelAllScheduledAlarms 失败 → " + e.getMessage());
         }
         synchronized (mScheduledIdsLock) {
             mScheduledAlarmIds.clear();
@@ -1063,7 +1063,7 @@ public class MainHook {
                         || ch.contains("COURSE_SCHEDULER_REMINDER");
                 boolean isManualTest = (n.extras != null && n.extras.getBoolean(KEY_TEST_NOTIF_MARKER, false))
                         || safeStr(sbn.getTag()).startsWith("xiaoai_test_");
-                        
+
                 if (isOurs) {
                     if (isManualTest) continue;
                     int id = sbn.getId();
@@ -1082,7 +1082,7 @@ public class MainHook {
             }
             if (count > 0) XposedBridge.log(TAG + ": 已精确清理 " + count + " 个旧课表残留通知");
         } catch (Throwable t) {
-            XposedBridge.log(TAG + ": cancelStaleNotifications 失败 -> " + t.getMessage());
+            XposedBridge.logError(TAG + ": cancelStaleNotifications 失败 -> " + t.getMessage());
         }
     }
 
@@ -1104,7 +1104,7 @@ public class MainHook {
                 XposedBridge.log(TAG + ": 已取消 " + idsToCancel.size() + " 个静音闹钟");
             }
         } catch (Exception e) {
-            XposedBridge.log(TAG + ": cancelAllMuteAlarms 失败 → " + e.getMessage());
+            XposedBridge.logError(TAG + ": cancelAllMuteAlarms 失败 → " + e.getMessage());
         }
         synchronized (mScheduledIdsLock) {
             mScheduledMuteIds.clear();
@@ -1125,7 +1125,7 @@ public class MainHook {
                     ACTION_DO_MUTE, TARGET_PACKAGE, reqCode | 0x40000000,
                     true, triggerMs);
             if (!scheduled) {
-                XposedBridge.log(TAG + ": scheduleMuteAlarm 跳过：AlarmManager 不可用");
+                XposedBridge.logError(TAG + ": scheduleMuteAlarm 跳过：AlarmManager 不可用");
                 return;
             }
             synchronized (mScheduledIdsLock) {
@@ -1135,7 +1135,7 @@ public class MainHook {
             long secsLeft = (triggerMs - System.currentTimeMillis()) / 1_000;
             XposedBridge.log(TAG + ": 静音闹钟已设(AlarmClock) " + courseName + " 约 " + secsLeft + " 秒后触发");
         } catch (Exception e) {
-            XposedBridge.log(TAG + ": scheduleMuteAlarm 失败 → " + e.getMessage());
+            XposedBridge.logError(TAG + ": scheduleMuteAlarm 失败 → " + e.getMessage());
         }
     }
 
@@ -1160,14 +1160,14 @@ public class MainHook {
                     ACTION_RESCHEDULE_DAILY, TARGET_PACKAGE, 0x99000002,
                     false, triggerMs);
             if (!scheduled) {
-                XposedBridge.log(TAG + ": scheduleMidnightReschedule 跳过：AlarmManager 不可用");
+                XposedBridge.logError(TAG + ": scheduleMidnightReschedule 跳过：AlarmManager 不可用");
                 return;
             }
             String fmt = new java.text.SimpleDateFormat("MM-dd HH:mm", java.util.Locale.getDefault())
                     .format(new java.util.Date(triggerMs));
             XposedBridge.log(TAG + ": 跨日重调闹钟已设(AlarmClock) → " + fmt);
         } catch (Exception e) {
-            XposedBridge.log(TAG + ": scheduleMidnightReschedule 失败 → " + e.getMessage());
+            XposedBridge.logError(TAG + ": scheduleMidnightReschedule 失败 → " + e.getMessage());
         }
     }
 
@@ -1183,7 +1183,7 @@ public class MainHook {
                     ACTION_DO_UNMUTE, TARGET_PACKAGE, reqCode | 0x40000000,
                     true, triggerMs);
             if (!scheduled) {
-                XposedBridge.log(TAG + ": scheduleUnmuteAlarm 跳过：AlarmManager 不可用");
+                XposedBridge.logError(TAG + ": scheduleUnmuteAlarm 跳过：AlarmManager 不可用");
                 return;
             }
             synchronized (mScheduledIdsLock) {
@@ -1193,7 +1193,7 @@ public class MainHook {
             long secsLeft = (triggerMs - System.currentTimeMillis()) / 1_000;
             XposedBridge.log(TAG + ": 取消静音闹钟已设(AlarmClock) " + courseName + " 约 " + secsLeft + " 秒后触发");
         } catch (Exception e) {
-            XposedBridge.log(TAG + ": scheduleUnmuteAlarm 失败 → " + e.getMessage());
+            XposedBridge.logError(TAG + ": scheduleUnmuteAlarm 失败 → " + e.getMessage());
         }
     }
 
@@ -1209,7 +1209,7 @@ public class MainHook {
                     ACTION_DO_DND_ON, TARGET_PACKAGE, reqCode | 0x40000000,
                     true, triggerMs);
             if (!scheduled) {
-                XposedBridge.log(TAG + ": scheduleDndOnAlarm 跳过：AlarmManager 不可用");
+                XposedBridge.logError(TAG + ": scheduleDndOnAlarm 跳过：AlarmManager 不可用");
                 return;
             }
             synchronized (mScheduledIdsLock) {
@@ -1219,7 +1219,7 @@ public class MainHook {
             long secsLeft = (triggerMs - System.currentTimeMillis()) / 1_000;
             XposedBridge.log(TAG + ": 开启勿扰闹钟已设(AlarmClock) " + courseName + " 约 " + secsLeft + " 秒后触发");
         } catch (Exception e) {
-            XposedBridge.log(TAG + ": scheduleDndOnAlarm 失败 → " + e.getMessage());
+            XposedBridge.logError(TAG + ": scheduleDndOnAlarm 失败 → " + e.getMessage());
         }
     }
 
@@ -1235,7 +1235,7 @@ public class MainHook {
                     ACTION_DO_DND_OFF, TARGET_PACKAGE, reqCode | 0x40000000,
                     true, triggerMs);
             if (!scheduled) {
-                XposedBridge.log(TAG + ": scheduleDndOffAlarm 跳过：AlarmManager 不可用");
+                XposedBridge.logError(TAG + ": scheduleDndOffAlarm 跳过：AlarmManager 不可用");
                 return;
             }
             synchronized (mScheduledIdsLock) {
@@ -1245,7 +1245,7 @@ public class MainHook {
             long secsLeft = (triggerMs - System.currentTimeMillis()) / 1_000;
             XposedBridge.log(TAG + ": 关闭勿扰闹钟已设(AlarmClock) " + courseName + " 约 " + secsLeft + " 秒后触发");
         } catch (Exception e) {
-            XposedBridge.log(TAG + ": scheduleDndOffAlarm 失败 → " + e.getMessage());
+            XposedBridge.logError(TAG + ": scheduleDndOffAlarm 失败 → " + e.getMessage());
         }
     }
 
@@ -1265,7 +1265,11 @@ public class MainHook {
                 setModuleMuteApplied(ctx, false);
             }
         }
-        XposedBridge.log(TAG + ": [" + modeTip + "] MiuiSettingsInvoker " + (ok ? "成功" : "失败 ← " + courseName));
+        if (ok) {
+            XposedBridge.log(TAG + ": [" + modeTip + "] MiuiSettingsInvoker 成功");
+        } else {
+            XposedBridge.logError(TAG + ": [" + modeTip + "] MiuiSettingsInvoker 失败 ← " + courseName);
+        }
     }
 
     /** 在 voiceassist 进程内开启/关闭勿扰（DND）模式。 */
@@ -1287,7 +1291,11 @@ public class MainHook {
                 setModuleDndApplied(ctx, false);
             }
         }
-        XposedBridge.log(TAG + ": [" + modeTip + "] MiuiSettingsInvoker " + (ok ? "成功" : "失败 ← " + courseName));
+        if (ok) {
+            XposedBridge.log(TAG + ": [" + modeTip + "] MiuiSettingsInvoker 成功");
+        } else {
+            XposedBridge.logError(TAG + ": [" + modeTip + "] MiuiSettingsInvoker 失败 ← " + courseName);
+        }
     }
 
     private void setModuleMuteApplied(Context ctx, boolean applied) {
@@ -1430,7 +1438,7 @@ public class MainHook {
             }
             XposedBridge.log(TAG + ": 静音/勿扰闹钟已调度 " + count + " 个");
         } catch (Throwable e) {
-            XposedBridge.log(TAG + ": scheduleTodayMuteAlarms 失败 -> " + e.getMessage());
+            XposedBridge.logError(TAG + ": scheduleTodayMuteAlarms 失败 -> " + e.getMessage());
         }
     }
 
@@ -1479,7 +1487,7 @@ public class MainHook {
                     schedIntent.setPackage(DESKCLOCK_PKG);
                     // 关键标志位：允许触发已停止的应用，且提高接收优先级
                     schedIntent.addFlags(Intent.FLAG_INCLUDE_STOPPED_PACKAGES | Intent.FLAG_RECEIVER_FOREGROUND);
-                    
+
                     // 原始课程数据（deskclock 侧自行解析）
                     schedIntent.putExtra("bean_json", beanJson);
                     // 调休工作日：传入覆盖的 todayDay / currentWeek，供 DeskClockHook 使用
@@ -1502,12 +1510,12 @@ public class MainHook {
                     ctx.sendBroadcast(schedIntent);
                     XposedBridge.log(TAG + ": 叫醒配置已转发给 deskclock (已延迟 1s)");
                 } catch (Throwable e) {
-                    XposedBridge.log(TAG + ": postDelayed scheduleWakeup 失败 → " + e.getMessage());
+                    XposedBridge.logError(TAG + ": postDelayed scheduleWakeup 失败 → " + e.getMessage());
                 }
             }, 1000);
 
         } catch (Throwable e) {
-            XposedBridge.log(TAG + ": scheduleTodayWakeupAlarms 失败 → " + e.getMessage());
+            XposedBridge.logError(TAG + ": scheduleTodayWakeupAlarms 失败 → " + e.getMessage());
         }
     }
 
@@ -1588,7 +1596,7 @@ public class MainHook {
             }
         };
         mCourseDataObserver.startWatching();
-        XposedBridge.log(TAG + ": CourseData FileObserver 已启动，监控目录: " + prefsDir.getAbsolutePath());
+        XposedBridge.logImportant(TAG + ": CourseData FileObserver 已启动，监控目录: " + prefsDir.getAbsolutePath());
     }
 
     /**
@@ -1607,7 +1615,7 @@ public class MainHook {
                     new NotifyHook(1) // notification 在 args[1]
             );
         } catch (Throwable e) {
-            XposedBridge.log(TAG + ": Hook notify(int,Notification) 失败 → " + e.getMessage());
+            XposedBridge.logError(TAG + ": Hook notify(int,Notification) 失败 → " + e.getMessage());
         }
 
         // ② notify(String tag, int id, Notification notification)
@@ -1622,7 +1630,7 @@ public class MainHook {
                     new NotifyHook(2) // notification 在 args[2]
             );
         } catch (Throwable e) {
-            XposedBridge.log(TAG + ": Hook notify(String,int,Notification) 失败 → " + e.getMessage());
+            XposedBridge.logError(TAG + ": Hook notify(String,int,Notification) 失败 → " + e.getMessage());
         }
     }
 
@@ -1743,7 +1751,7 @@ public class MainHook {
                 }
             } catch (Exception e) {
                 runtime.edit().remove(entry.getKey()).apply();
-                XposedBridge.log(TAG + ": 恢复阶段状态失败 -> " + e.getMessage());
+                XposedBridge.logError(TAG + ": 恢复阶段状态失败 -> " + e.getMessage());
             }
         }
     }
@@ -1762,7 +1770,7 @@ public class MainHook {
             ctx.getSharedPreferences(PREFS_RUNTIME_NAME, Context.MODE_PRIVATE)
                     .edit().putString(p.key, json.toString()).apply();
         } catch (Exception e) {
-            XposedBridge.log(TAG + ": 保存阶段状态失败 -> " + e.getMessage());
+            XposedBridge.logError(TAG + ": 保存阶段状态失败 -> " + e.getMessage());
         }
     }
 
@@ -1977,7 +1985,7 @@ public class MainHook {
             notification.contentIntent = PendingIntent.getActivity(ctx, 1, buildCourseOpenIntent(ctx, getConfigPrefs()),
                     PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         } catch (Exception e) {
-            XposedBridge.log(TAG + ": 构建课程跳转失败 -> " + e.getMessage());
+            XposedBridge.logError(TAG + ": 构建课程跳转失败 -> " + e.getMessage());
         }
         if (p.tag == null) nm.notify(p.id, notification);
         else nm.notify(p.tag, p.id, notification);
@@ -2135,7 +2143,7 @@ public class MainHook {
             clearPrefs(hostHoliday);
             PrefsAccess.deleteLocalIfEmpty(ctx, HolidayManager.PREFS_HOLIDAY);
         } catch (Throwable t) {
-            XposedBridge.log(TAG + ": bootstrapRemotePrefsUnified failed -> " + t.getMessage());
+            XposedBridge.logError(TAG + ": bootstrapRemotePrefsUnified failed -> " + t.getMessage());
         }
     }
 
@@ -2187,9 +2195,9 @@ public class MainHook {
             hostConfigEd.apply();
 
             hostRuntime.edit().putBoolean(KEY_RUNTIME_MIGRATION_DONE, true).apply();
-            if (moved) XposedBridge.log(TAG + ": 运行态键已迁移到 island_runtime");
+            if (moved) XposedBridge.logImportant(TAG + ": 运行态键已迁移到 island_runtime");
         } catch (Throwable t) {
-            XposedBridge.log(TAG + ": migrateRuntimeStorageOnce failed -> " + t.getMessage());
+            XposedBridge.logError(TAG + ": migrateRuntimeStorageOnce failed -> " + t.getMessage());
         }
     }
 
@@ -2203,7 +2211,7 @@ public class MainHook {
                 hostConfigEd.apply();
             }
         } catch (Throwable t) {
-            XposedBridge.log(TAG + ": migrateAddedRuntimeKeys failed -> " + t.getMessage());
+            XposedBridge.logError(TAG + ": migrateAddedRuntimeKeys failed -> " + t.getMessage());
         }
     }
 
@@ -2268,9 +2276,9 @@ public class MainHook {
                 }
             };
             remote.registerOnSharedPreferenceChangeListener(mRemotePrefsListener);
-            XposedBridge.log(TAG + ": remote prefs listener registered");
+            XposedBridge.logImportant(TAG + ": remote prefs listener registered");
         } catch (Throwable t) {
-            XposedBridge.log(TAG + ": registerRemotePrefsListener failed -> " + t.getMessage());
+            XposedBridge.logError(TAG + ": registerRemotePrefsListener failed -> " + t.getMessage());
         }
     }
 
@@ -2323,7 +2331,7 @@ public class MainHook {
             remote.reload();
             return remote;
         } catch (Throwable t) {
-            XposedBridge.log(TAG + ": remote prefs load failed -> " + t.getMessage());
+            XposedBridge.logError(TAG + ": remote prefs load failed -> " + t.getMessage());
             return new com.xiaoai.islandnotify.modernhook.XSharedPreferences(PREFS_NAME);
         }
     }

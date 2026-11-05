@@ -610,7 +610,7 @@ public class SystemUiHook {
                                 });
                         sLoadClassHooked = true;
                     } catch (Throwable t) {
-                        XposedBridge.log(TAG + ": hook ClassLoader#loadClass bridge failed -> " + t.getMessage());
+                        XposedBridge.logError(TAG + ": hook ClassLoader#loadClass bridge failed -> " + t.getMessage());
                     }
                 }
             }
@@ -633,7 +633,7 @@ public class SystemUiHook {
                         }
                         sBaseDexCtorHooked = true;
                     } catch (Throwable t) {
-                        XposedBridge.log(TAG + ": hook BaseDexClassLoader bridge failed -> " + t.getMessage());
+                        XposedBridge.logError(TAG + ": hook BaseDexClassLoader bridge failed -> " + t.getMessage());
                     }
                 }
             }
@@ -677,7 +677,7 @@ public class SystemUiHook {
         // 同一调用位置、根因类型及消息在当前进程只记录首次堆栈，避免高频宿主回调刷屏。
         if (!sLoggedOptionalHookFailures.add(signature)) return;
         try {
-            XposedBridge.log(TAG + ": optional hook failed");
+            XposedBridge.logError(TAG + ": optional hook failed");
             XposedBridge.log(failure);
         } catch (RuntimeException loggingFailure) {
             // 日志接口故障也不能中断宿主回调，退回系统日志保留原异常。

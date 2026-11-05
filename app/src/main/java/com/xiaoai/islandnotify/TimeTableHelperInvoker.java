@@ -15,7 +15,7 @@ public final class TimeTableHelperInvoker {
     private static final String TAG = "IslandNotifyHook";
     private static final String PREFS_NAME = "island_runtime";
     private static final String CACHE_KEY_PREFIX = "timetable_helper_class_@";
-    
+
     private static volatile Method sDownMethod = null;
     private static volatile Object sInstance = null;
 
@@ -35,7 +35,7 @@ public final class TimeTableHelperInvoker {
             XposedBridge.log(TAG + ": [TimeTableInvoker] 开始全量扫描...");
             scanAndCache(cl, cacheKey, sp);
         } catch (Throwable t) {
-            XposedBridge.log(TAG + ": [TimeTableInvoker] init 失败 → " + t.getMessage());
+            XposedBridge.logError(TAG + ": [TimeTableInvoker] init 失败 → " + t.getMessage());
         }
     }
 
@@ -43,14 +43,14 @@ public final class TimeTableHelperInvoker {
         Method m = sDownMethod;
         Object target = sInstance;
         if (m == null || target == null) {
-            XposedBridge.log(TAG + ": [TimeTableInvoker] triggerUpdate 未就绪");
+            XposedBridge.logError(TAG + ": [TimeTableInvoker] triggerUpdate 未就绪");
             return;
         }
         try {
             m.invoke(target, ctx, from, fromH5);
             XposedBridge.log(TAG + ": [TimeTableInvoker] 已触发主动更新 from=" + from);
         } catch (Throwable t) {
-            XposedBridge.log(TAG + ": [TimeTableInvoker] triggerUpdate 失败 → " + t.getMessage());
+            XposedBridge.logError(TAG + ": [TimeTableInvoker] triggerUpdate 失败 → " + t.getMessage());
         }
     }
 
@@ -63,9 +63,9 @@ public final class TimeTableHelperInvoker {
                     return;
                 }
             }
-            XposedBridge.log(TAG + ": [TimeTableInvoker] 扫描结束，未找到 TimeTableHelper");
+            XposedBridge.logError(TAG + ": [TimeTableInvoker] 扫描结束，未找到 TimeTableHelper");
         } catch (Throwable t) {
-            XposedBridge.log(TAG + ": [TimeTableInvoker] scanAndCache 失败 → " + t.getMessage());
+            XposedBridge.logError(TAG + ": [TimeTableInvoker] scanAndCache 失败 → " + t.getMessage());
         }
     }
 
@@ -154,7 +154,7 @@ public final class TimeTableHelperInvoker {
                 }
             }
         } catch (Throwable t) {
-            XposedBridge.log(TAG + ": [TimeTableInvoker] enumerateClassNames 失败 → " + t.getMessage());
+            XposedBridge.logError(TAG + ": [TimeTableInvoker] enumerateClassNames 失败 → " + t.getMessage());
         }
         return result;
     }

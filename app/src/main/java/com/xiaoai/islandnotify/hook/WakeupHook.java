@@ -55,7 +55,7 @@ public class WakeupHook {
         if (System.getProperty(HOOKED_KEY) != null) return;
         System.setProperty(HOOKED_KEY, "1");
         hookApplicationOnCreate(classLoader);
-        XposedBridge.log(TAG + ": 已注入目标进程 → " + TARGET_PACKAGE);
+        XposedBridge.logImportant(TAG + ": 已注入目标进程 → " + TARGET_PACKAGE);
     }
 
     private void hookApplicationOnCreate(ClassLoader classLoader) {
@@ -76,7 +76,7 @@ public class WakeupHook {
         File dbFile = ctx.getDatabasePath(WAKEUP_DB_NAME);
         File dbDir = dbFile == null ? null : dbFile.getParentFile();
         if (dbDir == null || !dbDir.exists()) {
-            XposedBridge.log(TAG + ": 数据库目录不存在，跳过监听");
+            XposedBridge.logError(TAG + ": 数据库目录不存在，跳过监听");
             return;
         }
 
@@ -96,7 +96,7 @@ public class WakeupHook {
             }
         };
         mDbObserver.startWatching();
-        XposedBridge.log(TAG + ": Wakeup DB 监听已启动 -> " + dbDir.getAbsolutePath());
+        XposedBridge.logImportant(TAG + ": Wakeup DB 监听已启动 -> " + dbDir.getAbsolutePath());
     }
 
     private void registerPrefsObserver(Context ctx) {
@@ -104,7 +104,7 @@ public class WakeupHook {
         // startDate / maxWeek / sundayFirst 存储在 /shared_prefs/table<id>_config.xml
         File prefsDir = new File(ctx.getApplicationInfo().dataDir, "shared_prefs");
         if (!prefsDir.exists()) {
-            XposedBridge.log(TAG + ": shared_prefs 目录不存在，跳过监听");
+            XposedBridge.logError(TAG + ": shared_prefs 目录不存在，跳过监听");
             return;
         }
         mPrefsObserver = new android.os.FileObserver(
@@ -125,7 +125,7 @@ public class WakeupHook {
             }
         };
         mPrefsObserver.startWatching();
-        XposedBridge.log(TAG + ": Wakeup SharedPrefs 监听已启动 -> " + prefsDir.getAbsolutePath());
+        XposedBridge.logImportant(TAG + ": Wakeup SharedPrefs 监听已启动 -> " + prefsDir.getAbsolutePath());
     }
 
     private void postSync(Context ctx, long delayMs, String reason) {
@@ -165,7 +165,7 @@ public class WakeupHook {
             XposedBridge.log(TAG + ": 已推送 wakeup 课程镜像 -> voiceassist reason=" + reason
                     + " hash=" + hash + " service=" + started);
         } catch (Throwable t) {
-            XposedBridge.log(TAG + ": syncAndPush 失败 -> " + t.getMessage());
+            XposedBridge.logError(TAG + ": syncAndPush 失败 -> " + t.getMessage());
         }
     }
 
@@ -178,7 +178,7 @@ public class WakeupHook {
             svc.putExtra("hash", hash);
             return ctx.startService(svc) != null;
         } catch (Throwable t) {
-            XposedBridge.log(TAG + ": startService 拉起 voiceassist 失败 -> " + t.getMessage());
+            XposedBridge.logError(TAG + ": startService 拉起 voiceassist 失败 -> " + t.getMessage());
             return false;
         }
     }
@@ -191,7 +191,7 @@ public class WakeupHook {
         try {
             code = ctx.getPackageManager().getPackageInfo(ctx.getPackageName(), 0).getLongVersionCode();
         } catch (Throwable t) {
-            XposedBridge.log(TAG + ": 读取宿主版本失败 -> " + t.getMessage());
+            XposedBridge.logError(TAG + ": 读取宿主版本失败 -> " + t.getMessage());
         }
         mVersionCode = code;
         return code;
@@ -255,7 +255,7 @@ public class WakeupHook {
                 } catch (Throwable t) {
                     // 旧库无 updateTime 列
                     downgraded = true;
-                    XposedBridge.log(TAG + ": 新版选表失败 -> " + t.getMessage());
+                    XposedBridge.logError(TAG + ": 新版选表失败 -> " + t.getMessage());
                 }
             }
             if (tableId <= 0L) {
@@ -348,7 +348,7 @@ public class WakeupHook {
                     course.put("endTime", customEndTime);
                 } else if (!sectionNodes.contains(startNode) || !sectionNodes.contains(endNode)) {
                     // 既无自定义时间、节次又不在时间表内 → 解析器解析不出上下课时间会丢弃这门课
-                    XposedBridge.log(TAG + ": 课程时间无法解析，将被丢弃 course=" + courseName
+                    XposedBridge.logError(TAG + ": 课程时间无法解析，将被丢弃 course=" + courseName
                             + " day=" + day + " 节次=" + startNode + "-" + endNode
                             + " 时间表节次=" + sectionNodes.size() + " 个 timeTable=" + timeTableId);
                 }
@@ -397,7 +397,7 @@ public class WakeupHook {
                 return sp.getLong("show_table_id", -1L);
             }
         } catch (Throwable t) {
-            XposedBridge.log(TAG + ": 读取 show_table_id 失败 -> " + t.getMessage());
+            XposedBridge.logError(TAG + ": 读取 show_table_id 失败 -> " + t.getMessage());
             return -1L;
         }
     }
@@ -415,7 +415,7 @@ public class WakeupHook {
             cursor = db.rawQuery("SELECT id, timeTable FROM TableBean WHERE id = ?",
                     new String[]{String.valueOf(tableId)});
         } catch (Throwable t) {
-            XposedBridge.log(TAG + ": 校验 tableId=" + tableId + " 失败 -> " + t.getMessage());
+            XposedBridge.logError(TAG + ": 校验 tableId=" + tableId + " 失败 -> " + t.getMessage());
             return null;
         }
         try (cursor) {
@@ -424,7 +424,7 @@ public class WakeupHook {
                     return new long[]{cursor.getLong(0), cursor.getLong(1)};
                 }
             } catch (Throwable t) {
-                XposedBridge.log(TAG + ": 校验 tableId=" + tableId + " 失败 -> " + t.getMessage());
+                XposedBridge.logError(TAG + ": 校验 tableId=" + tableId + " 失败 -> " + t.getMessage());
             }
         }
         return null;
@@ -460,7 +460,7 @@ public class WakeupHook {
         int maxWeek = sp.getInt("maxWeek", 0);
         boolean sundayFirst = sp.getBoolean("sundayFirst", false);
         if (startDate.isEmpty()) {
-            XposedBridge.log(TAG + ": 未找到有效 startDate，pref=" + prefName);
+            XposedBridge.logError(TAG + ": 未找到有效 startDate，pref=" + prefName);
         }
         return new TermConfig(startDate, maxWeek, sundayFirst);
     }

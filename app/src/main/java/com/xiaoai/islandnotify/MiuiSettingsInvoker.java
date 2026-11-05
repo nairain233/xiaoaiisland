@@ -70,7 +70,7 @@ public final class MiuiSettingsInvoker {
                 scanAndCache(ctx, cl, cacheKey, sp);
             }
         } catch (Throwable t) {
-            XposedBridge.log(TAG + ": [SettingsInvoker] init 失败 → " + t.getMessage());
+            XposedBridge.logError(TAG + ": [SettingsInvoker] init 失败 → " + t.getMessage());
         }
     }
 
@@ -83,7 +83,7 @@ public final class MiuiSettingsInvoker {
     public static boolean invokeSwitch(Context ctx, String type, int value) {
         Method m = sChangeMethod;
         if (m == null) {
-            XposedBridge.log(TAG + ": [SettingsInvoker] invokeSwitch 未就绪 type=" + type);
+            XposedBridge.logError(TAG + ": [SettingsInvoker] invokeSwitch 未就绪 type=" + type);
             return false;
         }
         try {
@@ -92,7 +92,7 @@ public final class MiuiSettingsInvoker {
                     + ") → " + result);
             return true;
         } catch (Throwable t) {
-            XposedBridge.log(TAG + ": [SettingsInvoker] invokeSwitch 失败 → " + t.getMessage());
+            XposedBridge.logError(TAG + ": [SettingsInvoker] invokeSwitch 失败 → " + t.getMessage());
             return false;
         }
     }
@@ -127,9 +127,9 @@ public final class MiuiSettingsInvoker {
                     return;
                 }
             }
-            XposedBridge.log(TAG + ": [SettingsInvoker] 扫描结束，未找到 SettingsUtil");
+            XposedBridge.logError(TAG + ": [SettingsInvoker] 扫描结束，未找到 SettingsUtil");
         } catch (Throwable t) {
-            XposedBridge.log(TAG + ": [SettingsInvoker] scanAndCache 失败 → " + t.getMessage());
+            XposedBridge.logError(TAG + ": [SettingsInvoker] scanAndCache 失败 → " + t.getMessage());
         }
     }
 
@@ -240,7 +240,7 @@ public final class MiuiSettingsInvoker {
                 }
             }
         } catch (Throwable t) {
-            XposedBridge.log(TAG + ": [SettingsInvoker] enumerateClassNames 失败 → " + t.getMessage());
+            XposedBridge.logError(TAG + ": [SettingsInvoker] enumerateClassNames 失败 → " + t.getMessage());
         }
         return result;
     }

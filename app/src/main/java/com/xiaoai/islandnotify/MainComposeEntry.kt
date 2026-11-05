@@ -430,12 +430,16 @@ private class AboutComposeState {
     var hideIcon by mutableStateOf(false)
     var monetEnabled by mutableStateOf(false)
     var predictiveBackEnabled by mutableStateOf(true)
+    var verboseLogging by mutableStateOf(false)
 
     fun loadFrom(activity: MainActivity) {
         version = activity.uiReadAppVersionName()
         hideIcon = activity.uiIsHideIconEnabled()
         monetEnabled = activity.uiIsMonetEnabled()
         predictiveBackEnabled = activity.uiIsPredictiveBackEnabled()
+        verboseLogging = PrefsAccess.readConfigBool(
+            activity.uiConfigPrefs(), ConfigDefaults.KEY_VERBOSE_LOGGING, false,
+        )
     }
 }
 
@@ -3163,6 +3167,17 @@ private fun AboutTab(
                     onCheckedChange = {
                         state.predictiveBackEnabled = it
                         activity.uiSetPredictiveBackEnabled(it)
+                    },
+                )
+                SwitchPreference(
+                    title = "详细日志",
+                    summary = "开启后输出完整运行日志；关闭后仅保留关键日志和错误日志",
+                    checked = state.verboseLogging,
+                    enabled = activity.uiFrameworkActive(),
+                    onCheckedChange = {
+                        activity.uiEditConfigPrefs()
+                            .putBoolean(ConfigDefaults.KEY_VERBOSE_LOGGING, it).apply()
+                        state.verboseLogging = it
                     },
                 )
             }

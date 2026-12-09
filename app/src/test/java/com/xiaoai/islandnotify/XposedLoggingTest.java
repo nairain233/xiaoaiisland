@@ -53,10 +53,46 @@ public class XposedLoggingTest {
         assertEquals("enabled detail", framework.logs.get(0)[2]);
     }
 
-    @Test public void clearingPreferencesRestoresQuietDefault() {
+    @Test public void noneSuppressesEveryLogOnStartupEvenWithLegacyVerboseEnabled() {
         Framework framework = new Framework();
+        framework.mode = ConfigDefaults.LOG_NONE;
         framework.verbose = true;
         XposedBridge.init(framework.api);
+
+        XposedBridge.log("notification detail");
+        XposedBridge.logImportant("hook installed");
+        XposedBridge.logError("operation failed");
+        XposedBridge.log(new IllegalStateException("hook failure"));
+
+        assertTrue(framework.logs.isEmpty());
+    }
+
+    @Test public void switchingToNoneStopsWritesUntilLoggingIsReenabled() {
+        Framework framework = new Framework();
+        framework.mode = ConfigDefaults.LOG_VERBOSE;
+        XposedBridge.init(framework.api);
+        XposedBridge.log("visible detail");
+
+        framework.changeMode(ConfigDefaults.LOG_NONE);
+        XposedBridge.logError("muted error");
+        framework.invalidValue = true;
+        framework.changeMode(ConfigDefaults.LOG_NONE);
+        XposedBridge.logImportant("still muted after read failure");
+
+        framework.invalidValue = false;
+        framework.changeMode(ConfigDefaults.LOG_VERBOSE);
+        XposedBridge.log("visible again");
+
+        assertEquals(2, framework.logs.size());
+        assertEquals("visible detail", framework.logs.get(0)[2]);
+        assertEquals("visible again", framework.logs.get(1)[2]);
+    }
+
+    @Test public void clearingPreferencesRestoresImportantLogging() {
+        Framework framework = new Framework();
+        framework.mode = ConfigDefaults.LOG_NONE;
+        XposedBridge.init(framework.api);
+        framework.mode = null;
         framework.change(false, null);
         XposedBridge.log("hidden after reset");
         XposedBridge.logError("still visible");
@@ -99,12 +135,14 @@ public class XposedLoggingTest {
     }
 
     @Test public void loggingPreferenceParticipatesInBackupAndDefaultsToDisabled() {
+        assertTrue(ConfigDefaults.isConfigKey(ConfigDefaults.KEY_LOGGING_MODE));
         assertTrue(ConfigDefaults.isConfigKey(ConfigDefaults.KEY_VERBOSE_LOGGING));
         assertFalse(ConfigDefaults.boolDefault(ConfigDefaults.KEY_VERBOSE_LOGGING, true));
     }
 
     private static final class Framework {
         final List<Object[]> logs = new ArrayList<>();
+        Integer mode;
         boolean verbose;
         boolean unavailable;
         boolean invalidValue;
@@ -114,6 +152,10 @@ public class XposedLoggingTest {
                 SharedPreferences.class.getClassLoader(), new Class<?>[]{SharedPreferences.class},
                 (proxy, method, args) -> {
                     switch (method.getName()) {
+                        case "getInt":
+                            assertEquals(ConfigDefaults.KEY_LOGGING_MODE, args[0]);
+                            if (invalidValue) throw new ClassCastException("invalid preference");
+                            return mode == null ? args[1] : mode;
                         case "getBoolean":
                             assertEquals(ConfigDefaults.KEY_VERBOSE_LOGGING, args[0]);
                             assertEquals(false, args[1]);
@@ -149,6 +191,11 @@ public class XposedLoggingTest {
         void change(boolean value, String key) {
             verbose = value;
             listener.onSharedPreferenceChanged(prefs, key);
+        }
+
+        void changeMode(int value) {
+            mode = value;
+            listener.onSharedPreferenceChanged(prefs, ConfigDefaults.KEY_LOGGING_MODE);
         }
     }
 }

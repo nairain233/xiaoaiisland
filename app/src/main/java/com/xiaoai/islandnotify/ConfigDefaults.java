@@ -12,7 +12,11 @@ public final class ConfigDefaults {
     public static final int TIMEOUT_VALUE = 60;
     public static final String TIMEOUT_UNIT = "m";
     public static final boolean SWITCH_DISABLED = false;
+    public static final String KEY_LOGGING_MODE = "logging_mode";
     public static final String KEY_VERBOSE_LOGGING = "verbose_logging";
+    public static final int LOG_NONE = 0;
+    public static final int LOG_IMPORTANT = 1;
+    public static final int LOG_VERBOSE = 2;
     public static final boolean REPOST_ENABLED = false;
     public static final int ISLAND_BUTTON_MODE = 0;
     public static final int WAKEUP_MORNING_LAST_SEC = 4;
@@ -169,6 +173,7 @@ public final class ConfigDefaults {
                 || "migration_config_v2_done".equals(key)
                 || "notif_dismiss_trigger".equals(key)) return true;
         return "mute_enabled".equals(key)
+                || KEY_LOGGING_MODE.equals(key)
                 || KEY_VERBOSE_LOGGING.equals(key)
                 || "mute_mins_before".equals(key)
                 || "unmute_enabled".equals(key)

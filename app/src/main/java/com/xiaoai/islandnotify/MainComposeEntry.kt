@@ -430,16 +430,14 @@ private class AboutComposeState {
     var hideIcon by mutableStateOf(false)
     var monetEnabled by mutableStateOf(false)
     var predictiveBackEnabled by mutableStateOf(true)
-    var verboseLogging by mutableStateOf(false)
+    var loggingMode by mutableIntStateOf(ConfigDefaults.LOG_IMPORTANT)
 
     fun loadFrom(activity: MainActivity) {
         version = activity.uiReadAppVersionName()
         hideIcon = activity.uiIsHideIconEnabled()
         monetEnabled = activity.uiIsMonetEnabled()
         predictiveBackEnabled = activity.uiIsPredictiveBackEnabled()
-        verboseLogging = PrefsAccess.readConfigBool(
-            activity.uiConfigPrefs(), ConfigDefaults.KEY_VERBOSE_LOGGING, false,
-        )
+        loggingMode = PrefsAccess.readLoggingMode(activity.uiConfigPrefs())
     }
 }
 
@@ -3142,7 +3140,7 @@ private fun AboutTab(
                 )
                 ArrowPreference(
                     title = "Fork 作者",
-                    endActions = { PreferenceValue("nairain") },
+                    endActions = { PreferenceValue("Nairain") },
                     onClick = { activity.uiOpenUrl(FORK_AUTHOR_URL) },
                 )
                 SwitchPreference(
@@ -3169,15 +3167,16 @@ private fun AboutTab(
                         activity.uiSetPredictiveBackEnabled(it)
                     },
                 )
-                SwitchPreference(
-                    title = "详细日志",
-                    summary = "开启后输出完整运行日志；关闭后仅保留关键日志和错误日志",
-                    checked = state.verboseLogging,
+                OverlayDropdownPreference(
+                    title = "日志",
+                    summary = "精简仅记录关键事件和错误，选择无可关闭模块的 LSPosed 日志",
+                    items = listOf("无", "精简", "详细"),
+                    selectedIndex = state.loggingMode,
                     enabled = activity.uiFrameworkActive(),
-                    onCheckedChange = {
+                    onSelectedIndexChange = {
                         activity.uiEditConfigPrefs()
-                            .putBoolean(ConfigDefaults.KEY_VERBOSE_LOGGING, it).apply()
-                        state.verboseLogging = it
+                            .putInt(ConfigDefaults.KEY_LOGGING_MODE, it).apply()
+                        state.loggingMode = it
                     },
                 )
             }

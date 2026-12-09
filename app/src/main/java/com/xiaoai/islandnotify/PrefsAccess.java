@@ -59,6 +59,18 @@ public final class PrefsAccess {
         return target.getBoolean(key, ConfigDefaults.boolDefault(key, fallback));
     }
 
+    public static int readLoggingMode(SharedPreferences prefs) {
+        SharedPreferences target = resolve(prefs);
+        int mode = target.getInt(ConfigDefaults.KEY_LOGGING_MODE, -1);
+        return switch (mode) {
+            case ConfigDefaults.LOG_NONE, ConfigDefaults.LOG_IMPORTANT, ConfigDefaults.LOG_VERBOSE -> mode;
+            // 旧版仅保存详细日志开关，未启用时仍保留关键事件和错误。
+            case -1 -> readConfigBool(target, ConfigDefaults.KEY_VERBOSE_LOGGING, false)
+                    ? ConfigDefaults.LOG_VERBOSE : ConfigDefaults.LOG_IMPORTANT;
+            default -> ConfigDefaults.LOG_IMPORTANT;
+        };
+    }
+
     public static long readStageDurationMs(SharedPreferences prefs, int stage) {
         String phase = ConfigDefaults.stagePhase(stage);
         int value = readConfigInt(prefs, "to_island_val_" + phase, ConfigDefaults.TIMEOUT_VALUE);

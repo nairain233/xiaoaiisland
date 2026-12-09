@@ -4,6 +4,7 @@ import android.content.SharedPreferences;
 import android.util.Log;
 
 import com.xiaoai.islandnotify.ConfigDefaults;
+import com.xiaoai.islandnotify.PrefsAccess;
 
 import java.lang.reflect.Executable;
 import java.lang.reflect.Member;
@@ -15,11 +16,12 @@ public final class XposedBridge {
 
     private static volatile XposedInterface sXposed;
     private static SharedPreferences sLoggingPrefs;
-    private static volatile boolean sVerboseLogging;
-    // 强引用监听器，保证所有宿主进程都能收到日志开关和 clear() 的变更。
+    private static volatile int sLoggingMode = ConfigDefaults.LOG_IMPORTANT;
+    // 强引用监听器，保证所有宿主进程都能收到日志选项和 clear() 的变更。
     private static final SharedPreferences.OnSharedPreferenceChangeListener LOGGING_LISTENER =
             (prefs, key) -> {
-                if (key == null || ConfigDefaults.KEY_VERBOSE_LOGGING.equals(key)) {
+                if (key == null || ConfigDefaults.KEY_LOGGING_MODE.equals(key)
+                        || ConfigDefaults.KEY_VERBOSE_LOGGING.equals(key)) {
                     refreshLoggingPreference(prefs);
                 }
             };
@@ -34,7 +36,7 @@ public final class XposedBridge {
             sLoggingPrefs = null;
         }
         sXposed = xposedInterface;
-        sVerboseLogging = false;
+        sLoggingMode = ConfigDefaults.LOG_IMPORTANT;
         try {
             SharedPreferences prefs = xposedInterface.getRemotePreferences("island_custom");
             prefs.registerOnSharedPreferenceChangeListener(LOGGING_LISTENER);
@@ -46,44 +48,49 @@ public final class XposedBridge {
         }
     }
 
-    private static void refreshLoggingPreference(SharedPreferences prefs) {
+    private static synchronized void refreshLoggingPreference(SharedPreferences prefs) {
         try {
-            sVerboseLogging = prefs.getBoolean(ConfigDefaults.KEY_VERBOSE_LOGGING, false);
+            sLoggingMode = PrefsAccess.readLoggingMode(prefs);
         } catch (RuntimeException e) {
-            sVerboseLogging = false;
+            if (sLoggingMode != ConfigDefaults.LOG_NONE) {
+                sLoggingMode = ConfigDefaults.LOG_IMPORTANT;
+            }
             logError("Unable to read logging preferences: " + e);
         }
     }
 
     /** 高频运行细节仅在打开详细日志时输出，保持原有 INFO 级别。 */
     public static void log(String text) {
-        if (sVerboseLogging) writeLog(Log.INFO, text);
+        writeLog(ConfigDefaults.LOG_VERBOSE, Log.INFO, text, null);
     }
 
-    /** 模块加载、Hook 初始化等关键事件始终输出。 */
+    /** 精简和详细模式记录模块加载、Hook 初始化等关键事件。 */
     public static void logImportant(String text) {
-        writeLog(Log.INFO, text);
+        writeLog(ConfigDefaults.LOG_IMPORTANT, Log.INFO, text, null);
     }
 
     public static void logError(String text) {
-        writeLog(Log.ERROR, text);
-    }
-
-    private static void writeLog(int priority, String text) {
-        XposedInterface api = sXposed;
-        if (api != null) {
-            api.log(priority, "IslandNotify", text == null ? "null" : text);
-        } else {
-            Log.println(priority, "IslandNotify", text == null ? "null" : text);
-        }
+        writeLog(ConfigDefaults.LOG_IMPORTANT, Log.ERROR, text, null);
     }
 
     public static void log(Throwable t) {
+        writeLog(ConfigDefaults.LOG_IMPORTANT, Log.ERROR, "Hook exception", t);
+    }
+
+    private static void writeLog(int minimumMode, int priority, String text, Throwable t) {
+        if (sLoggingMode < minimumMode) return;
         XposedInterface api = sXposed;
+        String message = text == null ? "null" : text;
         if (api != null) {
-            api.log(Log.ERROR, "IslandNotify", "Hook exception", t);
+            if (t == null) {
+                api.log(priority, "IslandNotify", message);
+            } else {
+                api.log(priority, "IslandNotify", message, t);
+            }
+        } else if (t != null) {
+            Log.e("IslandNotify", message, t);
         } else {
-            Log.e("IslandNotify", "Hook exception", t);
+            Log.println(priority, "IslandNotify", message);
         }
     }
 

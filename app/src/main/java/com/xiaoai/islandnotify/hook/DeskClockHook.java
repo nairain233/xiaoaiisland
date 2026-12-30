@@ -5,13 +5,19 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.database.Cursor;
 import android.net.Uri;
 import androidx.core.content.ContextCompat;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.function.LongPredicate;
 
 import com.xiaoai.islandnotify.CourseScheduleParser;
 import com.xiaoai.islandnotify.modernhook.XC_MethodHook;
@@ -31,6 +37,7 @@ public class DeskClockHook {
 
     private static final String TAG           = "IslandNotifyDesk";
     private static final String DESKCLOCK_PKG = "com.android.deskclock";
+    private static final String ALARM_LABEL_PREFIX = "课程表超级岛：";
 
     /** 由 MainHook 发出、DeskClockHook 接收的叫醒闹钟调度广播 */
     static final String ACTION_SCHEDULE_CLOCK_ALARMS =
@@ -82,154 +89,125 @@ public class DeskClockHook {
     // ─────────────────────────────────────────────────────────────────────────
 
     private void handleSchedule(Context ctx, Intent intent, ClassLoader cl) {
-        // 1. 无论任何情况先删除旧闹钟
-        deletePreviousAlarms(ctx, cl);
-
-        if (intent.getBooleanExtra("clear_only", false)) {
-            XposedBridge.log(TAG + ": 叫醒闹钟已全部清除（clear_only）");
-            return;
-        }
-
-        String beanJson = intent.getStringExtra("bean_json");
-        if (beanJson == null || beanJson.isEmpty()) {
-            XposedBridge.log(TAG + ": 无课程数据，跳过叫醒调度");
-            return;
-        }
-
-        List<Long> createdIds = new ArrayList<>();
-
+        Map<Integer, String> planned = new LinkedHashMap<>();
         try {
-            // 统一走 CourseScheduleParser：presentWeek 由它按 startDate 现算，
-            // 不用镜像里存的那个值（用户长期不打开课表 App 时会过期）。
-            CourseScheduleParser.ParsedSchedule parsed = CourseScheduleParser.parse(beanJson);
-            int currentWeek = parsed.presentWeek;
-
-            // 今天是星期几（1=周一…7=周日，与课表字段 day 一致）
-            java.util.Calendar cal = java.util.Calendar.getInstance();
-            int calDay      = cal.get(java.util.Calendar.DAY_OF_WEEK);
-            int calTodayDay = (calDay == java.util.Calendar.SUNDAY) ? 7 : (calDay - 1);
-            // 若 MainHook 已处理节假日/调休，使用传入的覆盖值
-            int todayDay    = intent.getIntExtra("today_day_override",    calTodayDay);
-            int weekOvr     = intent.getIntExtra("current_week_override", -1);
-            // 学期外（已结束 / 未开始）忽略调休的周数覆盖，越界周不匹配任何课程，
-            // 下面的循环自然找不到首节课，不会创建任何闹钟。
-            boolean outOfTerm = parsed.isTermEnded() || parsed.isTermNotStarted();
-            if (weekOvr > 0 && !outOfTerm) currentWeek = weekOvr;
-            if (outOfTerm) {
-                XposedBridge.log(TAG + ": 学期外（推算第" + currentWeek + " 周 / 共 "
-                        + parsed.totalWeek + " 周），不创建叫醒闹钟");
+            if (!intent.getBooleanExtra("clear_only", false)) {
+                String beanJson = intent.getStringExtra("bean_json");
+                if (beanJson == null || beanJson.isEmpty()) {
+                    XposedBridge.log(TAG + ": 无课程数据，跳过叫醒调度");
+                    return;
+                }
+                collectTodayAlarms(intent, beanJson, planned);
             }
 
-            boolean morningEnabled   = intent.getBooleanExtra("morning_enabled",   false);
-            boolean afternoonEnabled = intent.getBooleanExtra("afternoon_enabled", false);
-            int morningLastSec    = intent.getIntExtra("morning_last_sec",    4);
-            int afternoonFirstSec = intent.getIntExtra("afternoon_first_sec", 5);
-
-            // 找今日上午/下午第一节课（sections[0] 最小值）
-            int    firstMorningSec   = Integer.MAX_VALUE; String morningName   = "";
-            int    firstAfternoonSec = Integer.MAX_VALUE; String afternoonName = "";
-
-            for (CourseScheduleParser.CourseSlot course : parsed.courses) {
-                if (course.day != todayDay) continue;
-                if (!course.isInWeek(currentWeek)) continue;
-                int firstSec = course.firstSection;
-                if (firstSec <= 0) continue;
-                String courseName = course.courseName;
-                // 上午：找所有 sections[0] ≤ morningLastSec 中最小的
-                if (morningEnabled && firstSec <= morningLastSec && firstSec < firstMorningSec) {
-                    firstMorningSec = firstSec;
-                    morningName     = courseName;
-                }
-                // 下午：找所有 sections[0] ≥ afternoonFirstSec 中最小的
-                if (afternoonEnabled && firstSec >= afternoonFirstSec && firstSec < firstAfternoonSec) {
-                    firstAfternoonSec = firstSec;
-                    afternoonName     = courseName;
-                }
+            // 先完整读取，再清理；查询失败时不改动现有闹钟。
+            List<AlarmRow> before = readAlarms(ctx, cl);
+            Set<Long> recorded = new HashSet<>(loadAlarmIds(ctx));
+            List<Long> managed = new ArrayList<>();
+            Set<Long> existing = clearPreviousAlarms(before, recorded, planned, managed,
+                    id -> deleteAlarmById(ctx, cl, id));
+            storeAlarmIds(ctx, managed);
+            if (!managed.isEmpty()) {
+                XposedBridge.logError(TAG + ": 部分旧闹钟清理失败，跳过重复创建 " + managed);
             }
+            if (planned.isEmpty()) return;
 
-            long nowMs = System.currentTimeMillis();
-
-            // 2. 上午：用 firstMorningSec 在规则列表里查时间
-            if (morningEnabled && firstMorningSec != Integer.MAX_VALUE) {
-                String rulesJson = intent.getStringExtra("morning_rules_json");
-                if (rulesJson != null && !rulesJson.isEmpty()) {
-                    try {
-                        org.json.JSONArray rules = new org.json.JSONArray(rulesJson);
-                        for (int r = 0; r < rules.length(); r++) {
-                            org.json.JSONObject rule = rules.getJSONObject(r);
-                            if (rule.getInt("sec") == firstMorningSec) {
-                                int hour = rule.getInt("hour"); int minute = rule.getInt("minute");
-                                java.util.Calendar ac = java.util.Calendar.getInstance();
-                                ac.set(java.util.Calendar.HOUR_OF_DAY, hour);
-                                ac.set(java.util.Calendar.MINUTE,      minute);
-                                ac.set(java.util.Calendar.SECOND,      0);
-                                ac.set(java.util.Calendar.MILLISECOND, 0);
-                                if (ac.getTimeInMillis() > nowMs) {
-                                    long id = createAlarm(ctx, cl, hour, minute, "课程提醒：" + morningName);
-                                    if (id > 0) createdIds.add(id);
-                                } else {
-                                    XposedBridge.log(TAG + ": 上午叫醒时间已过 " + hour + ":" +
-                                            String.format(java.util.Locale.getDefault(), "%02d", minute) + "，跳过");
-                                }
-                                break;
-                            }
-                        }
-                    } catch (org.json.JSONException e) {
-                        XposedBridge.logError(TAG + ": morning_rules_json 解析失败 → " + e);
-                    }
-                }
+            for (Map.Entry<Integer, String> entry : planned.entrySet()) {
+                int minutes = entry.getKey();
+                createAlarm(ctx, cl, minutes / 60, minutes % 60, entry.getValue());
             }
-
-            // 3. 下午：用 firstAfternoonSec 在规则列表里查时间
-            if (afternoonEnabled && firstAfternoonSec != Integer.MAX_VALUE) {
-                String rulesJson = intent.getStringExtra("afternoon_rules_json");
-                if (rulesJson != null && !rulesJson.isEmpty()) {
-                    try {
-                        org.json.JSONArray rules = new org.json.JSONArray(rulesJson);
-                        for (int r = 0; r < rules.length(); r++) {
-                            org.json.JSONObject rule = rules.getJSONObject(r);
-                            if (rule.getInt("sec") == firstAfternoonSec) {
-                                int hour = rule.getInt("hour"); int minute = rule.getInt("minute");
-                                java.util.Calendar ac = java.util.Calendar.getInstance();
-                                ac.set(java.util.Calendar.HOUR_OF_DAY, hour);
-                                ac.set(java.util.Calendar.MINUTE,      minute);
-                                ac.set(java.util.Calendar.SECOND,      0);
-                                ac.set(java.util.Calendar.MILLISECOND, 0);
-                                if (ac.getTimeInMillis() > nowMs) {
-                                    long id = createAlarm(ctx, cl, hour, minute, "课程提醒：" + afternoonName);
-                                    if (id > 0) createdIds.add(id);
-                                } else {
-                                    XposedBridge.log(TAG + ": 下午叫醒时间已过 " + hour + ":" +
-                                            String.format(java.util.Locale.getDefault(), "%02d", minute) + "，跳过");
-                                }
-                                break;
-                            }
-                        }
-                    } catch (org.json.JSONException e) {
-                        XposedBridge.logError(TAG + ": afternoon_rules_json 解析失败 → " + e);
-                    }
-                }
+            // 批量创建后只反查一次，排除同一时间的个人闹钟，并保留清理失败的 ID。
+            for (AlarmRow alarm : readAlarms(ctx, cl)) {
+                if (alarm.isNewlyCreated(existing, planned)) managed.add(alarm.id());
             }
-
+            storeAlarmIds(ctx, managed);
+            XposedBridge.log(TAG + ": 叫醒闹钟调度完成，共 " + managed.size() + " 个");
         } catch (Throwable e) {
-            XposedBridge.logError(TAG + ": handleSchedule 课程解析失败 → " + e);
+            XposedBridge.logError(TAG + ": 叫醒闹钟调度失败 → " + e);
+        }
+    }
+
+    private static void collectTodayAlarms(Intent intent, String beanJson, Map<Integer, String> planned)
+            throws Exception {
+        // 统一走 CourseScheduleParser：presentWeek 由它按 startDate 现算，
+        // 不用镜像里存的那个值（用户长期不打开课表 App 时会过期）。
+        CourseScheduleParser.ParsedSchedule parsed = CourseScheduleParser.parse(beanJson);
+        int currentWeek = parsed.presentWeek;
+
+        // 今天是星期几（1=周一…7=周日，与课表字段 day 一致）
+        java.util.Calendar cal = java.util.Calendar.getInstance();
+        int calDay      = cal.get(java.util.Calendar.DAY_OF_WEEK);
+        int calTodayDay = (calDay == java.util.Calendar.SUNDAY) ? 7 : (calDay - 1);
+        // 若 MainHook 已处理节假日/调休，使用传入的覆盖值
+        int todayDay    = intent.getIntExtra("today_day_override",    calTodayDay);
+        int weekOvr     = intent.getIntExtra("current_week_override", -1);
+        // 学期外（已结束 / 未开始）忽略调休的周数覆盖，越界周不匹配任何课程。
+        boolean outOfTerm = parsed.isTermEnded() || parsed.isTermNotStarted();
+        if (outOfTerm) {
+            XposedBridge.log(TAG + ": 学期外（推算第" + currentWeek + " 周 / 共 "
+                    + parsed.totalWeek + " 周），不创建叫醒闹钟");
+            return;
+        }
+        if (weekOvr > 0) currentWeek = weekOvr;
+
+        boolean morningEnabled   = intent.getBooleanExtra("morning_enabled",   false);
+        boolean afternoonEnabled = intent.getBooleanExtra("afternoon_enabled", false);
+        int morningLastSec    = intent.getIntExtra("morning_last_sec",    4);
+        int afternoonFirstSec = intent.getIntExtra("afternoon_first_sec", 5);
+
+        // 找今日上午/下午第一节课（sections[0] 最小值）
+        int    firstMorningSec   = Integer.MAX_VALUE; String morningName   = "";
+        int    firstAfternoonSec = Integer.MAX_VALUE; String afternoonName = "";
+
+        for (CourseScheduleParser.CourseSlot course : parsed.courses) {
+            if (course.day != todayDay) continue;
+            if (!course.isInWeek(currentWeek)) continue;
+            int firstSec = course.firstSection;
+            if (firstSec <= 0) continue;
+            String courseName = course.courseName;
+            // 上午：找所有 sections[0] ≤ morningLastSec 中最小的
+            if (morningEnabled && firstSec <= morningLastSec && firstSec < firstMorningSec) {
+                firstMorningSec = firstSec;
+                morningName     = courseName;
+            }
+            // 下午：找所有 sections[0] ≥ afternoonFirstSec 中最小的
+            if (afternoonEnabled && firstSec >= afternoonFirstSec && firstSec < firstAfternoonSec) {
+                firstAfternoonSec = firstSec;
+                afternoonName     = courseName;
+            }
         }
 
-        storeAlarmIds(ctx, createdIds);
-        XposedBridge.log(TAG + ": 叫醒闹钟调度完成，共 " + createdIds.size() + " 个");
+        int nowMinutes = cal.get(java.util.Calendar.HOUR_OF_DAY) * 60 + cal.get(java.util.Calendar.MINUTE);
+        if (firstMorningSec != Integer.MAX_VALUE) {
+            collectRules(planned, intent.getStringExtra("morning_rules_json"), firstMorningSec, morningName, nowMinutes);
+        }
+        if (firstAfternoonSec != Integer.MAX_VALUE) {
+            collectRules(planned, intent.getStringExtra("afternoon_rules_json"), firstAfternoonSec, afternoonName, nowMinutes);
+        }
+    }
+
+    static void collectRules(Map<Integer, String> planned, String json, int section,
+            String courseName, int nowMinutes) throws org.json.JSONException {
+        if (json == null || json.isEmpty()) return;
+        org.json.JSONArray rules = new org.json.JSONArray(json);
+        for (int i = 0; i < rules.length(); i++) {
+            org.json.JSONObject rule = rules.optJSONObject(i);
+            if (rule == null || rule.optInt("sec", -1) != section) continue;
+            int hour = rule.optInt("hour", -1);
+            int minute = rule.optInt("minute", -1);
+            if (hour < 0 || hour > 23 || minute < 0 || minute > 59) continue;
+            int minutes = hour * 60 + minute;
+            if (minutes > nowMinutes) planned.putIfAbsent(minutes, ALARM_LABEL_PREFIX + courseName);
+        }
     }
 
     // ─────────────────────────────────────────────────────────────────────────
     // 创建单个闹钟（反射 Alarm + AlarmHelper）
     // ─────────────────────────────────────────────────────────────────────────
 
-    /**
-     * 通过反射创建一个系统闹钟并写入数据库。
-     * @return 新闹钟的 id（>0），失败时返回 -1
-     */
     // 闹钟模型来自宿主 APK，必须通过宿主 ClassLoader 定位。
     @android.annotation.SuppressLint("PrivateApi")
-    private long createAlarm(Context ctx, ClassLoader cl,
+    private void createAlarm(Context ctx, ClassLoader cl,
                              int hour, int minute, String label) {
         try {
             Class<?> alarmCls = Class.forName("com.android.deskclock.Alarm", false, cl);
@@ -242,8 +220,7 @@ public class DeskClockHook {
             setField(alarm, "deleteAfterUse", true); // 用后即焚
 
             // 标签（不同版本字段名不同）
-            String lbl = label != null ? label : "";
-            if (!setField(alarm, "label", lbl)) setField(alarm, "message", lbl);
+            if (!setField(alarm, "label", label)) setField(alarm, "message", label);
 
             // 默认闹钟铃声
             Uri alertUri = android.media.RingtoneManager
@@ -261,21 +238,12 @@ public class DeskClockHook {
             Method addMethod = resolveAddAlarmMethod(cl, alarmCls);
             if (addMethod == null) {
                 XposedBridge.logError(TAG + ": 未找到 AlarmHelper.addAlarm，无法创建闹钟");
-                return -1;
+                return;
             }
             addMethod.setAccessible(true);
             addMethod.invoke(null, ctx, alarm);
-
-            // 不依赖 addAlarm 返回值（MIUI 各版本返回触发时间戳/Uri/Alarm 均有不同）
-            // 直接反查 ContentProvider，取 hour+minutes 匹配且 _id 最大的行（最新插入）
-            long id = findAlarmIdByTime(ctx, cl, hour, minute);
-            String timeStr = hour + ":" + String.format(java.util.Locale.getDefault(), "%02d", minute);
-            XposedBridge.log(TAG + ": 闹钟已创建 " + timeStr + " id=" + id + " [" + lbl + "]");
-            return id;
-
         } catch (Throwable e) {
             XposedBridge.logError(TAG + ": createAlarm 失败 → " + e);
-            return -1;
         }
     }
 
@@ -300,92 +268,56 @@ public class DeskClockHook {
         return null;
     }
 
-    /**
-     * 通过 ContentProvider 反查刚创建的闹钟真实行 ID。
-     * 查找所有 hour == h && minutes == m 的行，返回 _id 最大（最新插入）的那条。
-     */
-    private long findAlarmIdByTime(Context ctx, ClassLoader cl, int hour, int minute) {
-        try {
-            Uri base = getAlarmContentUri(cl);
-            android.database.Cursor c = ctx.getContentResolver().query(
-                    base, null, null, null, null);
-            if (c == null) return -1;
-            long maxId = -1;
-            StringBuilder dbgCols = new StringBuilder();
-            try {
-                if (c.getColumnCount() > 0 && !c.moveToFirst()) return -1;
-                // 记录一次列名用于诊断
-                for (int ci = 0; ci < c.getColumnCount(); ci++) {
-                    if (ci > 0) dbgCols.append(",");
-                    dbgCols.append(c.getColumnName(ci));
-                }
-                c.moveToFirst();
-                do {
-                    int idxId = c.getColumnIndex("_id");
-                    int idxH  = c.getColumnIndex("hour");
-                    int idxM  = c.getColumnIndex("minutes");
-                    if (idxId < 0 || idxH < 0 || idxM < 0) break; // 列不存在则停止
-                    long rowId = c.getLong(idxId);
-                    int  h     = c.getInt(idxH);
-                    int  m     = c.getInt(idxM);
-                    if (h == hour && m == minute && rowId > maxId) maxId = rowId;
-                } while (c.moveToNext());
-            } finally { c.close(); }
-            XposedBridge.log(TAG + ": CP columns=[" + dbgCols + "] found _id=" + maxId);
-            return maxId;
-        } catch (Throwable e) {
-            XposedBridge.logError(TAG + ": findAlarmIdByTime 失败 → " + e);
-            return -1;
+    record AlarmRow(long id, int minutes, String label) {
+        boolean isModuleAlarm(Set<Long> recorded) {
+            if (label == null) return recorded.contains(id);
+            // 旧版的通用标签还须匹配记录的 ID，用户改名后不再清理。
+            return label.startsWith(ALARM_LABEL_PREFIX)
+                    || (recorded.contains(id) && (label.startsWith("课程提醒：") || label.startsWith("课表提醒：")));
+        }
+
+        boolean isNewlyCreated(Set<Long> existing, Map<Integer, String> planned) {
+            String expected = planned.get(minutes);
+            return !existing.contains(id) && expected != null && (label == null || expected.equals(label));
         }
     }
 
-    // ─────────────────────────────────────────────────────────────────────────
-    // 删除已创建的闹钟
-    // ─────────────────────────────────────────────────────────────────────────
-
-    private void deletePreviousAlarms(Context ctx, ClassLoader cl) {
-        // 主路径：按标签查询，不依赖 ID 存储是否准确
-        int labelCount = deleteAlarmsByLabel(ctx, cl);
-        // 兜底：SP 记录的 ID（应对标签查询失败的情况）
-        List<Long> ids = loadAlarmIds(ctx);
-        for (long id : ids) deleteAlarmById(ctx, cl, id);
-        storeAlarmIds(ctx, new ArrayList<>());
-        XposedBridge.log(TAG + ": 旧叫醒闹钟已清除（标签=" + labelCount + " ID=" + ids.size() + "）");
+    private List<AlarmRow> readAlarms(Context ctx, ClassLoader cl) {
+        List<AlarmRow> alarms = new ArrayList<>();
+        try (Cursor c = ctx.getContentResolver().query(getAlarmContentUri(cl), null, null, null, null)) {
+            if (c == null) throw new IllegalStateException("读取系统闹钟失败");
+            int id = c.getColumnIndexOrThrow("_id");
+            int hour = c.getColumnIndexOrThrow("hour");
+            int minute = c.getColumnIndexOrThrow("minutes");
+            int label = c.getColumnIndex("label");
+            int message = c.getColumnIndex("message");
+            while (c.moveToNext()) {
+                alarms.add(new AlarmRow(c.getLong(id), c.getInt(hour) * 60 + c.getInt(minute),
+                        readLabel(c, label, message)));
+            }
+        }
+        return alarms;
     }
 
-    /** 查询所有闹钟、在 Java 侧过滤 label/message 列，删除由本模块创建的闹钟 */
-    private int deleteAlarmsByLabel(Context ctx, ClassLoader cl) {
-        try {
-            Uri base = getAlarmContentUri(cl);
-            // 查询全部列，避免 LIKE 在部分 MIUI 版本上不被 ContentProvider 支持
-            android.database.Cursor c = ctx.getContentResolver().query(
-                    base, null, null, null, null);
-            if (c == null) return 0;
-            List<Long> toDelete = new ArrayList<>();
-            try {
-                while (c.moveToNext()) {
-                    int idxId  = c.getColumnIndex("_id");
-                    if (idxId < 0) continue;
-                    long rowId = c.getLong(idxId);
-                    // 尝试 label 列；MIUI 某些版本用 message
-                    String lbl = "";
-                    int idxLabel = c.getColumnIndex("label");
-                    if (idxLabel >= 0 && !c.isNull(idxLabel)) lbl = c.getString(idxLabel);
-                    if (lbl.isEmpty()) {
-                        int idxMsg = c.getColumnIndex("message");
-                        if (idxMsg >= 0 && !c.isNull(idxMsg)) lbl = c.getString(idxMsg);
-                    }
-                    if (lbl.startsWith("课表提醒：")) toDelete.add(rowId);
-                }
-            } finally { c.close(); }
-            for (long id : toDelete) deleteAlarmById(ctx, cl, id);
-            if (!toDelete.isEmpty())
-                XposedBridge.log(TAG + ": 通过标签删除 " + toDelete.size() + " 个旧闹钟");
-            return toDelete.size();
-        } catch (Throwable e) {
-            XposedBridge.logError(TAG + ": deleteAlarmsByLabel 失败 → " + e);
-            return 0;
+    // null 表示系统时钟未提供标签列，空字符串表示用户没有设置标签。
+    private static String readLabel(Cursor c, int label, int message) {
+        if (label < 0 && message < 0) return null;
+        if (label >= 0 && !c.isNull(label) && !c.getString(label).isEmpty()) return c.getString(label);
+        return message >= 0 && !c.isNull(message) ? c.getString(message) : "";
+    }
+
+    static Set<Long> clearPreviousAlarms(List<AlarmRow> alarms, Set<Long> recorded,
+            Map<Integer, String> planned, List<Long> failed, LongPredicate delete) {
+        Set<Long> existing = new HashSet<>();
+        for (AlarmRow alarm : alarms) {
+            if (alarm.isModuleAlarm(recorded)) {
+                if (delete.test(alarm.id())) continue;
+                failed.add(alarm.id());
+                planned.remove(alarm.minutes());
+            }
+            existing.add(alarm.id());
         }
+        return existing;
     }
 
     /** 反射获取 Alarm.CONTENT_URI，失败则返回硬编码 URI */
@@ -401,18 +333,19 @@ public class DeskClockHook {
         return Uri.parse("content://com.android.deskclock/alarm");
     }
 
-    private void deleteAlarmById(Context ctx, ClassLoader cl, long id) {
+    private boolean deleteAlarmById(Context ctx, ClassLoader cl, long id) {
         // 直接操作 ContentProvider（反射 removeAlarm 在此设备上无效，CP 可靠）
         try {
             Uri base = getAlarmContentUri(cl);
             // 优先 path-based URI（更可靠）
             int rows = ctx.getContentResolver().delete(
                     android.content.ContentUris.withAppendedId(base, id), null, null);
-            if (rows > 0) return;
+            if (rows > 0) return true;
             // 再尝试 WHERE 子句
-            ctx.getContentResolver().delete(base, "_id = ?", new String[]{String.valueOf(id)});
+            return ctx.getContentResolver().delete(base, "_id = ?", new String[]{String.valueOf(id)}) > 0;
         } catch (Throwable e2) {
             XposedBridge.logError(TAG + ": ContentProvider 删除失败 id=" + id + " → " + e2.getMessage());
+            return false;
         }
     }
 
